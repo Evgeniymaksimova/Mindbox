@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: webapp-service
+  namespace: default
+  labels:
+    app: webapp
+spec:
+  # ClusterIP для внутреннего доступа, можно изменить на LoadBalancer для внешнего доступа
+  type: ClusterIP
+  ports:
+  - port: 80
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  selector:
+    app: webapp
+  # Обеспечиваем сессионную привязанность для стабильности соединений
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 10800  # 3 часа

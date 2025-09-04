@@ -1,0 +1,53 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: webapp-hpa
+  namespace: default
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: webapp
+  # Минимум 1 под ночью для экономии ресурсов, максимум 4 для пиковой нагрузки
+  minReplicas: 1
+  maxReplicas: 4
+  metrics:
+  # Основная метрика - CPU utilization
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        # 60% CPU для триггера масштабирования (учитывает пики на первых запросах)
+        averageUtilization: 60
+  # Дополнительная метрика - Memory utilization
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        # 80% памяти для триггера масштабирования
+        averageUtilization: 80
+  behavior:
+    scaleUp:
+      # Быстрое масштабирование вверх для обработки пиковой нагрузки
+      stabilizationWindowSeconds: 60
+      policies:
+      - type: Percent
+        value: 100  # Удваиваем количество подов
+        periodSeconds: 60
+      - type: Pods
+        value: 2    # Или добавляем максимум 2 пода за раз
+        periodSeconds: 60
+      selectPolicy: Max
+    scaleDown:
+      # Медленное масштабирование вниз для стабильности
+      stabilizationWindowSeconds: 300  # 5 минут стабилизации
+      policies:
+      - type: Percent
+        value: 25   # Уменьшаем на 25% за раз
+        periodSeconds: 60
+      - type: Pods
+        value: 1    # Или убираем максимум 1 под за раз
+        periodSeconds: 60
+      selectPolicy: Min

@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: webapp
+  namespace: default
+  labels:
+    app: webapp
+spec:
+  # Минимум 2 пода для отказоустойчивости, максимум 4 для пиковой нагрузки
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Максимум 1 недоступный под во время обновления для обеспечения доступности
+      maxUnavailable: 1
+      # Максимум 1 дополнительный под во время обновления для экономии ресурсов
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: webapp
+  template:
+    metadata:
+      labels:
+        app: webapp
+    spec:
+      # Распределение подов по зонам для максимальной отказоустойчивости
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app: webapp
+      # Антиафинность для распределения подов по разным нодам
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  app: webapp
+              topologyKey: kubernetes.io/hostname
+      containers:
+      - name: webapp
+        # Замените на реальный образ вашего приложения
+        image: webapp:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          protocol: TCP
+        # Настройка ресурсов на основе тестирования
+        resources:
+          requests:
+            # Стартовые ресурсы для инициализации (больше CPU для первых запросов)
+            memory: "128Mi"
+            cpu: "200m"  # 0.2 CPU для инициализации и первых запросов
+          limits:
+            # Лимиты для предотвращения перепотребления
+            memory: "256Mi"
+            cpu: "500m"  # Максимум для обработки пиковых первых запросов
+        # Проверки готовности и жизнеспособности
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          # Учитываем время инициализации 5-10 секунд
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          successThreshold: 1
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          # Больше времени для liveness probe
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        # Graceful shutdown для стабильности
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sh", "-c", "sleep 15"]
+        # Переменные окружения для конфигурации
+        env:
+        - name: PORT
+          value: "8080"
+        - name: LOG_LEVEL
+          value: "info"
+      # Время для graceful shutdown
+      terminationGracePeriodSeconds: 30
